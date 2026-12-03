@@ -1,6 +1,8 @@
 package mapper
 
 import (
+	"math"
+
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/structpb"
 
@@ -50,21 +52,33 @@ func MarshalContact(contact *model.Contact) *impb.Contact {
 	}
 
 	return &impb.Contact{
-		Id:        contact.ID.String(),
-		IssId:     contact.IssuerID,
-		AppId:     contact.ApplicationID,
-		Type:      contact.Type,
-		Name:      contact.Name,
-		Username:  contact.Username,
-		Metadata:  contact.Metadata,
-		CreatedAt: contact.CreatedAt.UnixMilli(),
-		UpdatedAt: contact.UpdatedAt.UnixMilli(),
-		Subject:   contact.SubjectID,
-		DomainId:  int32(contact.DomainID),
-		IsBot:     contact.IsBot,
-		Vias:      MarshalViaList(contact.Via),
-		Phone:     contact.Phone,
+		Id:              contact.ID.String(),
+		IssId:           contact.IssuerID,
+		AppId:           contact.ApplicationID,
+		Type:            contact.Type,
+		Name:            contact.Name,
+		ChatDisplayName: contact.ChatDisplayName,
+		Username:        contact.Username,
+		Metadata:        contact.Metadata,
+		CreatedAt:       contact.CreatedAt.UnixMilli(),
+		UpdatedAt:       contact.UpdatedAt.UnixMilli(),
+		Subject:         contact.SubjectID,
+		DomainId:        domainIDToProto(contact.DomainID),
+		IsBot:           contact.IsBot,
+		Vias:            MarshalViaList(contact.Via),
+		Phone:           contact.Phone,
 	}
+}
+
+// domainIDToProto narrows a domain ID to the int32 proto field. Domain IDs
+// enter the service as int32 (request domain_id), so an out-of-range value is
+// a bug; it maps to 0 instead of silently wrapping to another domain's ID.
+func domainIDToProto(id int) int32 {
+	if id < math.MinInt32 || id > math.MaxInt32 {
+		return 0
+	}
+
+	return int32(id)
 }
 
 func MapPatchContactRequestToPartialUpdateContactCommand(request *impb.PatchContactRequest) *model.PartialUpdateContactRequest {
