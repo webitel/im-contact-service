@@ -35,26 +35,27 @@ func (c *contactStore) Create(ctx context.Context, contact *model.Contact) (*mod
 		query = `
 			insert into im_contact.contact(
 				domain_id, issuer_id, subject_id,
-				application_id, type, name, username, metadata, is_bot
+				application_id, type, name, chat_display_name, username, metadata, is_bot
 			)
 			values(
 				@domain_id, @issuer_id, @subject_id,
-				@application_id, @type, @name, @username, @metadata, @is_bot
+				@application_id, @type, @name, @chat_display_name, @username, @metadata, @is_bot
 			)
 			returning
 				id, domain_id, created_at, updated_at, subject_id,
-				issuer_id, application_id, type, name, username, metadata, is_bot
+				issuer_id, application_id, type, name, chat_display_name, username, metadata, is_bot
 		`
 		args = pgx.NamedArgs{
-			"domain_id":      contact.DomainID,
-			"issuer_id":      contact.IssuerID,
-			"subject_id":     contact.SubjectID,
-			"application_id": contact.ApplicationID,
-			"type":           contact.Type,
-			"name":           contact.Name,
-			"username":       contact.Username,
-			"metadata":       contact.Metadata,
-			"is_bot":         contact.IsBot,
+			"domain_id":         contact.DomainID,
+			"issuer_id":         contact.IssuerID,
+			"subject_id":        contact.SubjectID,
+			"application_id":    contact.ApplicationID,
+			"type":              contact.Type,
+			"name":              contact.Name,
+			"chat_display_name": contact.ChatDisplayName,
+			"username":          contact.Username,
+			"metadata":          contact.Metadata,
+			"is_bot":            contact.IsBot,
 		}
 		result *model.Contact
 	)
@@ -261,7 +262,7 @@ func (c *contactStore) Update(ctx context.Context, updater *model.UpdateContactR
 			where domain_id = @domain_id
 				and id = @id
 			returning id, domain_id, created_at, updated_at, subject_id,
-				issuer_id, application_id, type, name, username, metadata
+				issuer_id, application_id, type, name, chat_display_name, username, metadata
 		`
 		args = pgx.NamedArgs{
 			"id":        updater.ID,
@@ -349,21 +350,22 @@ func (c *contactStore) Upsert(ctx context.Context, contact *model.Contact) (*mod
 	stmt := `
 		with ins as (
 			insert into "im_contact"."contact" (
-				"domain_id", "issuer_id", "subject_id", "application_id", "type", "name", "username", "metadata"
+				"domain_id", "issuer_id", "subject_id", "application_id", "type", "name", "chat_display_name", "username", "metadata"
 			)
 			values (
-				@DomainID, @Iss, @Sub, @App, @Type, @Name, @Username, @Metadata
+				@DomainID, @Iss, @Sub, @App, @Type, @Name, @ChatDisplayName, @Username, @Metadata
 			)
 			on conflict ("domain_id", "issuer_id", "subject_id")
 			do update set
 				"updated_at" = now(),
 				"name" = excluded.name,
+				"chat_display_name" = excluded.chat_display_name,
 			 	"username" = excluded.username,
 				"metadata" = excluded.metadata
 			where
-				("im_contact"."contact"."name", "im_contact"."contact"."username", "im_contact"."contact"."metadata")
+				("im_contact"."contact"."name", "im_contact"."contact"."chat_display_name", "im_contact"."contact"."username", "im_contact"."contact"."metadata")
 				is distinct from
-				(excluded.name, excluded.username, excluded.metadata)
+				(excluded.name, excluded.chat_display_name, excluded.username, excluded.metadata)
 			returning
 				id,
 				domain_id,
@@ -374,6 +376,7 @@ func (c *contactStore) Upsert(ctx context.Context, contact *model.Contact) (*mod
 				subject_id,
 				type,
 				name,
+				chat_display_name,
 				username,
 				metadata,
 				(xmax = 0) as is_insert
@@ -391,6 +394,7 @@ func (c *contactStore) Upsert(ctx context.Context, contact *model.Contact) (*mod
 			subject_id,
 			type,
 			name,
+			chat_display_name,
 			username,
 			metadata,
 			false as is_insert from im_contact.contact
@@ -403,14 +407,15 @@ func (c *contactStore) Upsert(ctx context.Context, contact *model.Contact) (*mod
 		);
 	`
 	args := pgx.NamedArgs{
-		"DomainID": contact.DomainID,
-		"Iss":      contact.IssuerID,
-		"Sub":      contact.SubjectID,
-		"App":      contact.ApplicationID,
-		"Type":     contact.Type,
-		"Name":     contact.Name,
-		"Username": contact.Username,
-		"Metadata": contact.Metadata,
+		"DomainID":        contact.DomainID,
+		"Iss":             contact.IssuerID,
+		"Sub":             contact.SubjectID,
+		"App":             contact.ApplicationID,
+		"Type":            contact.Type,
+		"Name":            contact.Name,
+		"ChatDisplayName": contact.ChatDisplayName,
+		"Username":        contact.Username,
+		"Metadata":        contact.Metadata,
 	}
 
 	var (
@@ -428,6 +433,7 @@ func (c *contactStore) Upsert(ctx context.Context, contact *model.Contact) (*mod
 		&result.SubjectID,
 		&result.Type,
 		&result.Name,
+		&result.ChatDisplayName,
 		&result.Username,
 		&result.Metadata,
 		&isInsert,

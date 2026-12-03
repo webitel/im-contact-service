@@ -14,10 +14,13 @@ type Contact struct {
 	ApplicationID string `json:"application_id" db:"application_id"`
 	Type          string `json:"type" db:"type"`
 
-	Name     string            `json:"name" db:"name"`
-	Username string            `json:"username" db:"username"`
-	Metadata map[string]string `json:"metadata" db:"metadata"`
-	IsBot    bool              `jsob:"is_bot" db:"is_bot" json:"is_bot"`
+	Name string `json:"name" db:"name"`
+	// ChatDisplayName is the chat display name shown to external contacts
+	// (wbt_user.chat_name for Webitel operators); empty when unset.
+	ChatDisplayName string            `json:"chat_display_name" db:"chat_display_name"`
+	Username        string            `json:"username" db:"username"`
+	Metadata        map[string]string `json:"metadata" db:"metadata"`
+	IsBot           bool              `jsob:"is_bot" db:"is_bot" json:"is_bot"`
 
 	Via []*ViaCommunication `json:"via" db:"via"`
 }
@@ -34,6 +37,7 @@ func (c *Contact) Equal(compare *Contact) bool {
 		c.DomainID == compare.DomainID &&
 		c.IssuerID == compare.IssuerID &&
 		c.Name == compare.Name &&
+		c.ChatDisplayName == compare.ChatDisplayName &&
 		c.Type == compare.Type &&
 		c.Username == compare.Username &&
 		c.IsBot == compare.IsBot
@@ -43,6 +47,7 @@ func ContactAllowedFields() []string {
 	return []string{
 		"issuer_id", "application_id", "type", "name", "username", "metadata",
 		"id", "domain_id", "created_at", "updated_at", "subject_id", "is_bot", "via",
+		"chat_display_name",
 	}
 }
 
@@ -50,6 +55,7 @@ func (c *Contact) DefaultFields() []string {
 	return []string{
 		"issuer_id", "application_id", "type", "name", "username", "metadata",
 		"id", "domain_id", "created_at", "updated_at", "subject_id", "is_bot",
+		"chat_display_name",
 	}
 }
 
