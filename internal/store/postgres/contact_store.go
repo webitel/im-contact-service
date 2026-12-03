@@ -35,27 +35,28 @@ func (c *contactStore) Create(ctx context.Context, contact *model.Contact) (*mod
 		query = `
 			insert into im_contact.contact(
 				domain_id, issuer_id, subject_id,
-				application_id, type, name, username, metadata, is_bot, phone
+				application_id, type, name, chat_display_name, username, metadata, is_bot, phone
 			)
 			values(
 				@domain_id, @issuer_id, @subject_id,
-				@application_id, @type, @name, @username, @metadata, @is_bot, @phone
+				@application_id, @type, @name, @chat_display_name, @username, @metadata, @is_bot, @phone
 			)
 			returning
 				id, domain_id, created_at, updated_at, subject_id,
-				issuer_id, application_id, type, name, username, metadata, is_bot, phone
+				issuer_id, application_id, type, name, chat_display_name, username, metadata, is_bot, phone
 		`
 		args = pgx.NamedArgs{
-			"domain_id":      contact.DomainID,
-			"issuer_id":      contact.IssuerID,
-			"subject_id":     contact.SubjectID,
-			"application_id": contact.ApplicationID,
-			"type":           contact.Type,
-			"name":           contact.Name,
-			"username":       contact.Username,
-			"metadata":       contact.Metadata,
-			"is_bot":         contact.IsBot,
-			"phone":          contact.Phone,
+			"domain_id":         contact.DomainID,
+			"issuer_id":         contact.IssuerID,
+			"subject_id":        contact.SubjectID,
+			"application_id":    contact.ApplicationID,
+			"type":              contact.Type,
+			"name":              contact.Name,
+			"chat_display_name": contact.ChatDisplayName,
+			"username":          contact.Username,
+			"metadata":          contact.Metadata,
+			"is_bot":            contact.IsBot,
+			"phone":             contact.Phone,
 		}
 		result *model.Contact
 	)
@@ -265,7 +266,7 @@ func (c *contactStore) Update(ctx context.Context, updater *model.UpdateContactR
 			where domain_id = @domain_id
 				and id = @id
 			returning id, domain_id, created_at, updated_at, subject_id,
-				issuer_id, application_id, type, name, username, metadata, is_bot, phone
+				issuer_id, application_id, type, name, chat_display_name, username, metadata, is_bot, phone
 		`
 		args = pgx.NamedArgs{
 			"id":        updater.ID,
@@ -353,23 +354,24 @@ func (c *contactStore) Upsert(ctx context.Context, contact *model.Contact) (*mod
 	stmt := `
 		with ins as (
 			insert into "im_contact"."contact" (
-				"domain_id", "issuer_id", "subject_id", "application_id", "type", "name", "username", "metadata", "phone"
+				"domain_id", "issuer_id", "subject_id", "application_id", "type", "name", "chat_display_name", "username", "metadata", "phone"
 			)
 			values (
-				@DomainID, @Iss, @Sub, @App, @Type, @Name, @Username, @Metadata, @Phone
+				@DomainID, @Iss, @Sub, @App, @Type, @Name, @ChatDisplayName, @Username, @Metadata, @Phone
 			)
 			on conflict ("domain_id", "issuer_id", "subject_id")
 			do update set
 				"updated_at" = now(),
 				"name" = excluded.name,
+				"chat_display_name" = excluded.chat_display_name,
 			 	"username" = excluded.username,
 				"metadata" = excluded.metadata,
 				-- An upsert without a phone keeps the known one.
 				"phone" = coalesce(nullif(excluded.phone, ''), "im_contact"."contact"."phone")
 			where
-				("im_contact"."contact"."name", "im_contact"."contact"."username", "im_contact"."contact"."metadata", "im_contact"."contact"."phone")
+				("im_contact"."contact"."name", "im_contact"."contact"."chat_display_name", "im_contact"."contact"."username", "im_contact"."contact"."metadata", "im_contact"."contact"."phone")
 				is distinct from
-				(excluded.name, excluded.username, excluded.metadata, coalesce(nullif(excluded.phone, ''), "im_contact"."contact"."phone"))
+				(excluded.name, excluded.chat_display_name, excluded.username, excluded.metadata, coalesce(nullif(excluded.phone, ''), "im_contact"."contact"."phone"))
 			returning
 				id,
 				domain_id,
@@ -380,6 +382,7 @@ func (c *contactStore) Upsert(ctx context.Context, contact *model.Contact) (*mod
 				subject_id,
 				type,
 				name,
+				chat_display_name,
 				username,
 				metadata,
 				phone,
@@ -398,6 +401,7 @@ func (c *contactStore) Upsert(ctx context.Context, contact *model.Contact) (*mod
 			subject_id,
 			type,
 			name,
+			chat_display_name,
 			username,
 			metadata,
 			phone,
@@ -411,15 +415,16 @@ func (c *contactStore) Upsert(ctx context.Context, contact *model.Contact) (*mod
 		);
 	`
 	args := pgx.NamedArgs{
-		"DomainID": contact.DomainID,
-		"Iss":      contact.IssuerID,
-		"Sub":      contact.SubjectID,
-		"App":      contact.ApplicationID,
-		"Type":     contact.Type,
-		"Name":     contact.Name,
-		"Username": contact.Username,
-		"Metadata": contact.Metadata,
-		"Phone":    contact.Phone,
+		"DomainID":        contact.DomainID,
+		"Iss":             contact.IssuerID,
+		"Sub":             contact.SubjectID,
+		"App":             contact.ApplicationID,
+		"Type":            contact.Type,
+		"Name":            contact.Name,
+		"ChatDisplayName": contact.ChatDisplayName,
+		"Username":        contact.Username,
+		"Metadata":        contact.Metadata,
+		"Phone":           contact.Phone,
 	}
 
 	var (
@@ -437,6 +442,7 @@ func (c *contactStore) Upsert(ctx context.Context, contact *model.Contact) (*mod
 		&result.SubjectID,
 		&result.Type,
 		&result.Name,
+		&result.ChatDisplayName,
 		&result.Username,
 		&result.Metadata,
 		&result.Phone,
