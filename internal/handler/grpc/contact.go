@@ -85,14 +85,15 @@ func (c *ContactServer) CreateContact(ctx context.Context, request *impb.CreateC
 			UpdatedAt: timeNow,
 			DomainID:  int(request.GetDomainId()),
 		},
-		IssuerID:      request.GetIssId(),
-		ApplicationID: request.GetAppId(),
-		Type:          request.GetType(),
-		Name:          request.GetName(),
-		Username:      request.GetUsername(),
-		Metadata:      request.GetMetadata(),
-		SubjectID:     request.GetSubject(),
-		IsBot:         request.GetIsBot(),
+		IssuerID:        request.GetIssId(),
+		ApplicationID:   request.GetAppId(),
+		Type:            request.GetType(),
+		Name:            request.GetName(),
+		ChatDisplayName: request.GetChatDisplayName(),
+		Username:        request.GetUsername(),
+		Metadata:        request.GetMetadata(),
+		SubjectID:       request.GetSubject(),
+		IsBot:           request.GetIsBot(),
 	})
 	if err != nil {
 		return nil, err
@@ -142,13 +143,14 @@ func (c *ContactServer) Upsert(ctx context.Context, req *impb.CreateContactReque
 			BaseModel: model.BaseModel{
 				DomainID: int(req.GetDomainId()),
 			},
-			IssuerID:      req.GetIssId(),
-			ApplicationID: req.GetAppId(),
-			Type:          req.GetType(),
-			Name:          req.GetName(),
-			Username:      req.GetUsername(),
-			Metadata:      req.GetMetadata(),
-			SubjectID:     req.GetSubject(),
+			IssuerID:        req.GetIssId(),
+			ApplicationID:   req.GetAppId(),
+			Type:            req.GetType(),
+			Name:            req.GetName(),
+			ChatDisplayName: req.GetChatDisplayName(),
+			Username:        req.GetUsername(),
+			Metadata:        req.GetMetadata(),
+			SubjectID:       req.GetSubject(),
 		}
 		err error
 	)

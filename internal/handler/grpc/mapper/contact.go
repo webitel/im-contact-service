@@ -50,19 +50,20 @@ func MarshalContact(contact *model.Contact) *impb.Contact {
 	}
 
 	return &impb.Contact{
-		Id:        contact.ID.String(),
-		IssId:     contact.IssuerID,
-		AppId:     contact.ApplicationID,
-		Type:      contact.Type,
-		Name:      contact.Name,
-		Username:  contact.Username,
-		Metadata:  contact.Metadata,
-		CreatedAt: contact.CreatedAt.UnixMilli(),
-		UpdatedAt: contact.UpdatedAt.UnixMilli(),
-		Subject:   contact.SubjectID,
-		DomainId:  int32(contact.DomainID),
-		IsBot:     contact.IsBot,
-		Vias:      MarshalViaList(contact.Via),
+		Id:              contact.ID.String(),
+		IssId:           contact.IssuerID,
+		AppId:           contact.ApplicationID,
+		Type:            contact.Type,
+		Name:            contact.Name,
+		ChatDisplayName: contact.ChatDisplayName,
+		Username:        contact.Username,
+		Metadata:        contact.Metadata,
+		CreatedAt:       contact.CreatedAt.UnixMilli(),
+		UpdatedAt:       contact.UpdatedAt.UnixMilli(),
+		Subject:         contact.SubjectID,
+		DomainId:        int32(contact.DomainID),
+		IsBot:           contact.IsBot,
+		Vias:            MarshalViaList(contact.Via),
 	}
 }
 
