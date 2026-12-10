@@ -94,3 +94,25 @@ func MapPatchContactRequestToPartialUpdateContactCommand(request *impb.PatchCont
 		Fields:   request.GetFieldMask().GetPaths(),
 	}
 }
+
+// MarshalContactLink maps a contact link to its gRPC representation.
+func MarshalContactLink(link *model.ContactLink) *impb.ContactLink {
+	if link == nil {
+		return nil
+	}
+
+	copied, err := structpb.NewStruct(link.Copied)
+	if err != nil {
+		copied = nil
+	}
+
+	return &impb.ContactLink{
+		SourceId:      link.SourceID.String(),
+		TargetId:      link.TargetID.String(),
+		State:         impb.ContactLinkState(link.State),
+		Copied:        copied,
+		CreatedAt:     link.CreatedAtUnixMilli(),
+		CompletedAt:   link.CompletedAtUnixMilli(),
+		AlreadyLinked: link.AlreadyLinked,
+	}
+}
