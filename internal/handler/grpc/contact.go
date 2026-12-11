@@ -197,3 +197,69 @@ func (c *ContactServer) Locate(ctx context.Context, request *impb.LocateContactR
 		Item: pbContact,
 	}, nil
 }
+
+func (c *ContactServer) LinkContacts(ctx context.Context, request *impb.LinkContactsRequest) (*impb.ContactLink, error) {
+	var sourceID, targetID uuid.UUID
+	if err := utils.ParseStringToUUID(request.GetSourceId(), &sourceID); err != nil {
+		return nil, err
+	}
+
+	if err := utils.ParseStringToUUID(request.GetTargetId(), &targetID); err != nil {
+		return nil, err
+	}
+
+	link, err := c.handler.Link(ctx, &model.LinkContactsRequest{
+		DomainID:  int(request.GetDomainId()),
+		SourceID:  sourceID,
+		TargetID:  targetID,
+		AppID:     request.GetAppId(),
+		SessionID: request.GetSessionId(),
+		DeviceID:  request.GetDeviceId(),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return mapper.MarshalContactLink(link), nil
+}
+
+func (c *ContactServer) CompleteContactLink(ctx context.Context, request *impb.CompleteContactLinkRequest) (*impb.ContactLink, error) {
+	var sourceID uuid.UUID
+	if err := utils.ParseStringToUUID(request.GetSourceId(), &sourceID); err != nil {
+		return nil, err
+	}
+
+	link, err := c.handler.CompleteLink(ctx, &model.CompleteContactLinkRequest{
+		DomainID: int(request.GetDomainId()),
+		SourceID: sourceID,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return mapper.MarshalContactLink(link), nil
+}
+
+func (c *ContactServer) GetContactLink(ctx context.Context, request *impb.GetContactLinkRequest) (*impb.ContactLink, error) {
+	req := &model.GetContactLinkRequest{DomainID: int(request.GetDomainId())}
+
+	switch key := request.GetKey().(type) {
+	case *impb.GetContactLinkRequest_SourceId:
+		if err := utils.ParseStringToUUID(key.SourceId, &req.SourceID); err != nil {
+			return nil, err
+		}
+	case *impb.GetContactLinkRequest_TargetId:
+		if err := utils.ParseStringToUUID(key.TargetId, &req.TargetID); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, errors.InvalidArgument("source_id or target_id is required", errors.WithID("grpc.contact.get_contact_link"))
+	}
+
+	link, err := c.handler.GetLink(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+
+	return mapper.MarshalContactLink(link), nil
+}

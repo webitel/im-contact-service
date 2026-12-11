@@ -350,6 +350,24 @@ func (c *contactStore) PartialUpdate(ctx context.Context, query queries.Query) (
 	return contact, nil
 }
 
+// upsertMetadataExpr is the metadata of an upserted contact: the incoming
+// metadata merged with the existing guest.* keys (copied from a linked guest
+// contact, see contact_link), which the caller of the upsert does not know about.
+const upsertMetadataExpr = `(
+	select
+		case
+			when count(g.key) = 0 then excluded.metadata
+			else coalesce(excluded.metadata, '{}'::jsonb) || jsonb_object_agg(g.key, g.value)
+		end
+	from jsonb_each(
+		case
+			when jsonb_typeof("im_contact"."contact"."metadata") = 'object' then "im_contact"."contact"."metadata"
+			else '{}'::jsonb
+		end
+	) g
+	where g.key like '` + model.GuestMetadataPrefix + `%'
+)`
+
 func (c *contactStore) Upsert(ctx context.Context, contact *model.Contact) (*model.Contact, bool, error) {
 	stmt := `
 		with ins as (
@@ -365,13 +383,14 @@ func (c *contactStore) Upsert(ctx context.Context, contact *model.Contact) (*mod
 				"name" = excluded.name,
 				"chat_display_name" = excluded.chat_display_name,
 			 	"username" = excluded.username,
-				"metadata" = excluded.metadata,
+				-- Guest metadata copied on contact link (guest.*) survives the upsert.
+				"metadata" = ` + upsertMetadataExpr + `,
 				-- An upsert without a phone keeps the known one.
 				"phone" = coalesce(nullif(excluded.phone, ''), "im_contact"."contact"."phone")
 			where
 				("im_contact"."contact"."name", "im_contact"."contact"."chat_display_name", "im_contact"."contact"."username", "im_contact"."contact"."metadata", "im_contact"."contact"."phone")
 				is distinct from
-				(excluded.name, excluded.chat_display_name, excluded.username, excluded.metadata, coalesce(nullif(excluded.phone, ''), "im_contact"."contact"."phone"))
+				(excluded.name, excluded.chat_display_name, excluded.username, ` + upsertMetadataExpr + `, coalesce(nullif(excluded.phone, ''), "im_contact"."contact"."phone"))
 			returning
 				id,
 				domain_id,

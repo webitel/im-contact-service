@@ -19,4 +19,5 @@ var Module = fx.Module("store",
 			fx.As(new(store.SettingsStore)),
 		),
 		fx.Annotate(newViaStore, fx.As(new(store.ViaStore))),
+		fx.Annotate(newContactLinkStore, fx.As(new(store.ContactLinkStore))),
 	))

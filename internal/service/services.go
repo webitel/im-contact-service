@@ -26,6 +26,9 @@ type ContactService interface {
 	DeleteByDomain(ctx context.Context, domainID int) error
 	DeleteBotByFlowID(ctx context.Context, flowID string) error
 	Locate(ctx context.Context, locate *model.LocateContactRequest) (*model.Contact, error)
+	Link(ctx context.Context, req *model.LinkContactsRequest) (*model.ContactLink, error)
+	CompleteLink(ctx context.Context, req *model.CompleteContactLinkRequest) (*model.ContactLink, error)
+	GetLink(ctx context.Context, req *model.GetContactLinkRequest) (*model.ContactLink, error)
 }
 
 type ContactPrivacyService interface {

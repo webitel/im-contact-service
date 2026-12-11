@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/google/uuid"
+	"google.golang.org/grpc/codes"
 
 	"github.com/webitel/webitel-go-kit/pkg/errors"
 
@@ -29,13 +30,20 @@ type EventPublisher interface {
 type contactService struct {
 	logger    *slog.Logger
 	store     store.ContactStore
+	linkStore store.ContactLinkStore
 	publisher EventPublisher
 }
 
 // NewContactService creates a new ContactService instance.
-func NewContactService(store store.ContactStore, publisher EventPublisher, logger *slog.Logger) ContactService {
+func NewContactService(
+	store store.ContactStore,
+	linkStore store.ContactLinkStore,
+	publisher EventPublisher,
+	logger *slog.Logger,
+) ContactService {
 	return &contactService{
 		store:     store,
+		linkStore: linkStore,
 		publisher: publisher,
 		logger:    logger.With("component", "contact_service"),
 	}
@@ -229,6 +237,144 @@ func (s *contactService) Locate(ctx context.Context, locate *model.LocateContact
 	}
 
 	return contact, nil
+}
+
+// Link records a link of the anonymous (guest) source contact to the
+// authenticated target contact and copies the guest data the target lacks.
+//
+// Idempotent: re-linking the same pair returns the existing link with
+// AlreadyLinked set and copies nothing. Linking a source already linked to
+// another target fails with codes.AlreadyExists.
+func (s *contactService) Link(ctx context.Context, req *model.LinkContactsRequest) (*model.ContactLink, error) {
+	if err := req.Validate(); err != nil {
+		return nil, err
+	}
+
+	log := s.logger.With("operation", "link", "domain_id", req.DomainID, "source_id", req.SourceID, "target_id", req.TargetID)
+
+	var (
+		link     *model.ContactLink
+		inserted bool
+	)
+
+	err := s.linkStore.RunInTx(ctx, func(ctx context.Context, tx store.ContactLinkTx) error {
+		source, target, err := s.lockLinkContacts(ctx, tx, req)
+		if err != nil {
+			return err
+		}
+
+		transfer := model.PlanContactLinkTransfer(source, target)
+
+		if inserted, err = tx.InsertLink(ctx, &model.ContactLink{
+			SourceID:  req.SourceID,
+			TargetID:  req.TargetID,
+			DomainID:  req.DomainID,
+			AppID:     req.AppID,
+			SessionID: req.SessionID,
+			DeviceID:  req.DeviceID,
+			State:     model.ContactLinkStatePending,
+			Copied:    transfer.Audit(),
+		}); err != nil {
+			return err
+		}
+
+		if link, err = tx.GetLinkBySource(ctx, req.DomainID, req.SourceID); err != nil {
+			return err
+		}
+
+		if !inserted {
+			if link.TargetID != req.TargetID {
+				return errors.New(
+					"source contact is already linked to another contact",
+					errors.WithCode(codes.AlreadyExists),
+					errors.WithID("service.contact.link"),
+				)
+			}
+
+			link.AlreadyLinked = true
+
+			return nil
+		}
+
+		return tx.ApplyTransfer(ctx, target.ID, transfer)
+	})
+	if err != nil {
+		log.Warn("linking contacts", "error", err)
+
+		return nil, err
+	}
+
+	if inserted {
+		// The link is committed and a retry would not publish again:
+		// a publish failure must not fail the request.
+		if err := s.publisher.Publish(ctx, events.NewContactLinked(link)); err != nil {
+			log.Error("publishing contact linked event", "error", err)
+		}
+	}
+
+	return link, nil
+}
+
+// lockLinkContacts locks both contacts of the link and checks they may be linked.
+func (s *contactService) lockLinkContacts(
+	ctx context.Context,
+	tx store.ContactLinkTx,
+	req *model.LinkContactsRequest,
+) (source, target *model.Contact, err error) {
+	contacts, err := tx.LockContacts(ctx, []uuid.UUID{req.SourceID, req.TargetID})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	for _, contact := range contacts {
+		// A contact of another domain is reported as missing.
+		if contact.DomainID != req.DomainID {
+			continue
+		}
+
+		switch contact.ID {
+		case req.SourceID:
+			source = contact
+		case req.TargetID:
+			target = contact
+		}
+	}
+
+	if source == nil {
+		return nil, nil, errors.NotFound("source contact not found", errors.WithID("service.contact.link"))
+	}
+
+	if target == nil {
+		return nil, nil, errors.NotFound("target contact not found", errors.WithID("service.contact.link"))
+	}
+
+	if source.IsBot {
+		return nil, nil, errors.New(
+			"bot contact can not be linked",
+			errors.WithCode(codes.FailedPrecondition),
+			errors.WithID("service.contact.link"),
+		)
+	}
+
+	return source, target, nil
+}
+
+// CompleteLink marks the link of the source contact as completed. Idempotent.
+func (s *contactService) CompleteLink(ctx context.Context, req *model.CompleteContactLinkRequest) (*model.ContactLink, error) {
+	if err := req.Validate(); err != nil {
+		return nil, err
+	}
+
+	return s.linkStore.Complete(ctx, req)
+}
+
+// GetLink returns the link by its source contact, or the newest link by its target contact.
+func (s *contactService) GetLink(ctx context.Context, req *model.GetContactLinkRequest) (*model.ContactLink, error) {
+	if err := req.Validate(); err != nil {
+		return nil, err
+	}
+
+	return s.linkStore.Get(ctx, req)
 }
 
 // normalizePhone brings the contact phone to E.164. An unparsable phone is
