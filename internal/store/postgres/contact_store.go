@@ -188,6 +188,7 @@ func (c *contactStore) prepareContactSearchQuery(filter *model.ContactSearchRequ
 	contactSelect = ApplyPaging(int(filter.Page), int(filter.Size), contactSelect)
 
 	var err error
+
 	contactSelect, err = ApplySortOrDefault(model.ContactAllowedFields(), filter.Sort, model.ContactDefaultSort(), contactSelect)
 	if err != nil {
 		return "", nil, err
